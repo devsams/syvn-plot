@@ -17,8 +17,3 @@ export type GraphControlApi = { patch: (path: string, value: unknown) => void }
 export const GraphControlContext = createContext<GraphControlApi | null>(null)
 export const useGraphControl = () => useContext(GraphControlContext)
 
-/** AI actions surfaced inside the graph (e.g. "Polish with AI"); only available with an API key. */
-export type AiTask = "summarize" | "advise" | "polish" | "cleanup"
-export type AiActionsApi = { available: boolean; run: (task: AiTask) => void }
-export const AiActionsContext = createContext<AiActionsApi | null>(null)
-export const useAiActions = () => useContext(AiActionsContext)

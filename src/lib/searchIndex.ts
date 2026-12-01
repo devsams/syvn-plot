@@ -11,7 +11,7 @@ export type SearchAction =
   /** A test that may live in several analyses; the first that fits the data is used. */
   | { kind: "test"; analyses: AnalysisId[]; params: Record<string, string> }
   | { kind: "sample"; index: number }
-  | { kind: "feature"; feature: "export" | "colors" | "text" | "fullscreen" | "logy" | "filter" | "rename" | "apikey" | "legend" | "cleanup" | "upload" }
+  | { kind: "feature"; feature: "export" | "colors" | "text" | "fullscreen" | "logy" | "filter" | "rename" | "legend" | "upload" }
 
 export type SearchEntry = { id: string; type: "Analysis" | "Test" | "Graph" | "Sample" | "Feature"; title: string; subtitle: string; keywords: string; action: SearchAction }
 
@@ -74,8 +74,6 @@ const FEATURES: Omit<SearchEntry, "id" | "type">[] = [
   { title: "Filter / exclude groups", subtitle: "Leave out or keep only some values", keywords: "filter exclude remove group subset keep only", action: { kind: "feature", feature: "filter" } },
   { title: "Rename columns", subtitle: "Edit column names in the data", keywords: "rename columns column names header", action: { kind: "feature", feature: "rename" } },
   { title: "Figure legend & methods text", subtitle: "Ready-to-copy text for papers", keywords: "legend methods statistical methods text caption paper write", action: { kind: "feature", feature: "legend" } },
-  { title: "Clean up messy data (AI)", subtitle: "Fix group names, units, summary rows", keywords: "clean cleanup messy fix data typos units ai", action: { kind: "feature", feature: "cleanup" } },
-  { title: "API key settings", subtitle: "Gemini, OpenAI or Claude", keywords: "api key ai settings gemini openai claude anthropic byok", action: { kind: "feature", feature: "apikey" } },
 ]
 
 export const SEARCH_INDEX: SearchEntry[] = [

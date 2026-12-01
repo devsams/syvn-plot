@@ -107,7 +107,7 @@ function steps(opts: TourOptions, d: () => Driver): DriveStep[] {
     },
     {
       element: ".surface .test-ctl",
-      popover: { title: "Pick your test", description: "Choose the statistical test and multiple-comparisons method from the dropdowns — t tests, ANOVA, Mann–Whitney, Kruskal–Wallis, Tukey, Dunnett and more. No AI needed.", side: "bottom", align: "start" },
+      popover: { title: "Pick your test", description: "Choose the statistical test and multiple-comparisons method from the dropdowns — t tests, ANOVA, Mann–Whitney, Kruskal–Wallis, Tukey, Dunnett and more.", side: "bottom", align: "start" },
       skipMissingElement: true,
     },
     {
@@ -123,11 +123,6 @@ function steps(opts: TourOptions, d: () => Driver): DriveStep[] {
     {
       element: ".surface .figure-text",
       popover: { title: "Legend and methods", description: "A figure legend and statistical-methods paragraph, written from your results — ready to paste into a paper.", side: "top", align: "start" },
-      skipMissingElement: true,
-    },
-    {
-      element: '[data-tour="assistant"]',
-      popover: { title: "Optional AI assistant", description: "With your own Gemini, OpenAI or Claude key, ask for changes in plain words, get test advice, clean messy data and draft a results summary. It only runs when you click.", side: "left", align: "start" },
       skipMissingElement: true,
     },
   )

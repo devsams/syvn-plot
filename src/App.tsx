@@ -1,27 +1,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { injectBasicCatalogStyles } from "@a2ui/web_core/v0_9/basic_catalog"
 
-import { ApiKeyModal } from "./ApiKeyModal"
 import { SearchBar } from "./SearchBar"
 import { Icon } from "./Icon"
 import { START_TOUR_EVENT, cleanupDriverDom, replayTour, runTour, shouldAutoStart } from "./tour"
 import type { Driver } from "driver.js"
 import type { SearchEntry } from "./lib/searchIndex"
-import { ChatPanel, type Computed } from "./ChatPanel"
 import { ColumnCards, DataPreview } from "./DataSummary"
 import { DataSentence, HomeSentence } from "./Hero"
-import type { ComponentOverride } from "./lib/a2uiValidate"
-import { aiStatus } from "./lib/ai"
 import { ANALYSES, analysisById, type AnalysisId } from "./lib/analysis-defs"
 import { defaultParams, detectAll, levelsOf, type Roles } from "./lib/analyses"
-import { clearByok, loadByok, providerName, saveByok, type ByokSettings } from "./lib/byok"
 import { chartTypesFor, normalizeSpec, renameInSpec, specFromDetection, type ChartType, type GraphSpec } from "./lib/graphSpec"
 import type { ColumnStyle } from "./lib/specs"
 import { parseCsvText, readFile, type Dataset } from "./lib/parse"
 import { SAMPLE_EXPERIMENTS, type SampleExperiment } from "./lib/samples"
 import { ResearchSurface } from "./research/ResearchSurface"
-import { AiActionsContext, type AiTask } from "./research/context"
-import { validateGraphSpec } from "./lib/graphSpec"
 
 injectBasicCatalogStyles()
 
@@ -30,7 +23,7 @@ const GROUPS = [...new Set(ANALYSES.map((a) => a.group))]
 /** Largest data file accepted (2 MB) — keeps parsing fast in the browser and the hosted app light. */
 const MAX_FILE_BYTES = 2 * 1024 * 1024
 const fmtSize = (b: number) => (b >= 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1024))} KB`)
-type Msg = Record<string, unknown>
+type Computed = Parameters<NonNullable<Parameters<typeof ResearchSurface>[0]["onComputed"]>>[0]
 
 export default function App() {
   const [dataset, setDataset] = useState<Dataset | null>(null)
@@ -40,30 +33,16 @@ export default function App() {
   const [dragging, setDragging] = useState(false)
   const [showMessages, setShowMessages] = useState(false)
   const [sample, setSample] = useState<SampleExperiment | null>(null)
-  const [overrides, setOverrides] = useState<ComponentOverride[]>([])
-  const [agentLog, setAgentLog] = useState<Msg[]>([])
-  const [components, setComponents] = useState<{ id: string; component: string }[]>([])
-  const [byok, setByok] = useState<ByokSettings>(loadByok)
-  const [keyOpen, setKeyOpen] = useState(false)
-  const [status, setStatus] = useState<Awaited<ReturnType<typeof aiStatus>>>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const noticeTimer = useRef<number | undefined>(undefined)
   const [computed, setComputed] = useState<Computed>(null)
-  const [requested, setRequested] = useState<AiTask | null>(null)
-  const [cleanupUndo, setCleanupUndo] = useState<{ dataset: Dataset; spec: GraphSpec | null }[]>([])
-
-  const refreshStatus = useCallback(() => void aiStatus().then(setStatus), [])
-  useEffect(refreshStatus, [refreshStatus])
 
   const detections = useMemo(() => (dataset ? detectAll(dataset) : []), [dataset])
 
   const newDataset = (ds: Dataset, nextSpec: GraphSpec | null) => {
-    setCleanupUndo([])
     setDataset(ds)
     setSpec(nextSpec)
-    setOverrides([])
-    setAgentLog([])
   }
 
   const load = useCallback(async (f: File, sheet?: string) => {
@@ -127,21 +106,6 @@ export default function App() {
     }
   }, [])
 
-  /** Approved AI cleanup: swap in the cleaned data; keep the graph if it still fits, otherwise re-suggest. */
-  const applyCleanedData = (cleaned: Dataset) => {
-    if (!dataset) return
-    setCleanupUndo((prev) => [...prev, { dataset, spec }])
-    setDataset(cleaned)
-    if (spec) setSpec(validateGraphSpec(spec, cleaned).length ? specFromDetection(cleaned, detectAll(cleaned)[0].id) : spec)
-  }
-  const undoCleanup = () => {
-    const last = cleanupUndo[cleanupUndo.length - 1]
-    if (!last) return
-    setCleanupUndo((prev) => prev.slice(0, -1))
-    setDataset(last.dataset)
-    setSpec(last.spec)
-  }
-
   /** Search: apply an analysis / test / graph type to the loaded data, load a sample, or open a feature. */
   const flash = (text: string) => {
     setNotice(text)
@@ -159,7 +123,6 @@ export default function App() {
       return scrollToGraph()
     }
     if (a.kind === "feature") {
-      if (a.feature === "apikey") return setKeyOpen(true)
       if (a.feature === "upload") return inputRef.current?.click()
       if (!dataset || !spec) return flash("Load a file or pick a sample experiment first, then try this again.")
       scrollToGraph()
@@ -178,7 +141,6 @@ export default function App() {
         if (d) d.open = true
         return clickIn(".preview-head button", "Rename")
       }
-      if (a.feature === "cleanup") return aiAvailable ? setRequested("cleanup") : (flash("Data cleanup uses AI — add your API key first."), setKeyOpen(true))
       return
     }
     const analyses = a.kind === "analysis" ? [a.analysis] : a.analyses
@@ -204,10 +166,6 @@ export default function App() {
 
   const def = spec ? analysisById(spec.analysis) : undefined
   const scoreOf = (id: string) => detections.find((d) => d.id === id)?.score ?? 0
-  const freeKey = status?.serverKeys?.[byok.provider]
-  const quotaNote = freeKey ? `Free tier · ${status!.quota.used}/${status!.quota.limit} today · add your key for unlimited` : "No AI key yet — add yours"
-  const aiAvailable = !!byok.key || !!freeKey
-  const aiActions = useMemo(() => ({ available: aiAvailable, run: (t: AiTask) => setRequested(t) }), [aiAvailable])
   const title = sample && dataset && sample.file === dataset.fileName ? `${sample.title} (${dataset.fileName})` : dataset ? (dataset.sheetName ? `${dataset.fileName} — ${dataset.sheetName}` : dataset.fileName) : ""
 
   const loadSampleRef = useRef(loadSample)
@@ -315,10 +273,6 @@ export default function App() {
         <button type="button" className="rail-btn" data-tour="replay" onClick={replayTour} title="Take the tour" aria-label="Take the tour">
           <Icon name="compass" size={18} />
         </button>
-        <button type="button" className={`rail-btn key-btn-rail ${byok.key ? "has-key" : ""}`} onClick={() => setKeyOpen(true)} title={byok.key ? `${providerName(byok.provider)} key saved` : "Add AI key"} aria-label="AI key settings">
-          <Icon name="key" size={18} />
-          <span className={`dot ${byok.key ? "on" : ""}`} />
-        </button>
       </nav>
 
       <div className="stage">
@@ -369,7 +323,7 @@ export default function App() {
               {problem && <div className="problem hero-problem">{problem}</div>}
               <div className="foot-pill">
                 <span className="brand-mark small">SP</span>
-                <span>Statistics run in your browser — your file is never uploaded.<br />AI is optional and only runs when you click.</span>
+                <span>Statistics run in your browser — your file is never uploaded.</span>
               </div>
             </section>
 
@@ -517,50 +471,19 @@ export default function App() {
 
                 <div className="workspace">
                   <main className="surface">
-                    <AiActionsContext.Provider value={aiActions}>
-                      <ResearchSurface
+                    <ResearchSurface
                         key={`${dataset.fileName}|${dataset.sheetName ?? ""}`}
                         ds={dataset}
                         spec={spec}
                         onSpec={onSurfaceSpec}
                         title={title}
-                        overrides={overrides}
                         showMessages={showMessages}
-                        agentLog={agentLog}
-                        onComponents={setComponents}
                         onComputed={setComputed}
                       />
-                    </AiActionsContext.Provider>
                   </main>
                 </div>
               </div>
             </div>
-            <aside className="side" data-tour="assistant">
-              <ChatPanel
-                dataset={dataset}
-                spec={spec}
-                components={components}
-                computed={computed}
-                byok={byok}
-                available={aiAvailable}
-                quotaNote={quotaNote}
-                requested={requested}
-                onRequestHandled={() => setRequested(null)}
-                onCleanupApply={(ds) => {
-                  applyCleanedData(ds)
-                  refreshStatus()
-                }}
-                onCleanupUndo={undoCleanup}
-                onApply={(next, messages, ov) => {
-                  setSpec(next)
-                  if (ov.length) setOverrides((prev) => [...prev.filter((p) => !ov.some((o) => o.id === p.id)), ...ov])
-                  setAgentLog((prev) => [...prev, ...messages].slice(-30))
-                  refreshStatus()
-                }}
-                onUndo={(prev) => setSpec(prev)}
-                onOpenKey={() => setKeyOpen(true)}
-              />
-            </aside>
           </div>
         )}
       </div>
@@ -575,23 +498,6 @@ export default function App() {
         </div>
       )}
 
-      {keyOpen && (
-        <ApiKeyModal
-          settings={byok}
-          status={status}
-          onClose={() => setKeyOpen(false)}
-          onSave={(s) => {
-            saveByok(s)
-            setByok(s)
-            setKeyOpen(false)
-          }}
-          onClear={() => {
-            clearByok()
-            setByok({ ...byok, key: "" })
-            setKeyOpen(false)
-          }}
-        />
-      )}
     </div>
   )
 }

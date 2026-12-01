@@ -872,7 +872,7 @@ export function runAnalysis(ds: Dataset, id: AnalysisId, roles: Roles, params: P
   }
 }
 
-/** Rows kept by a filter, as a new dataset (used by AI requests like “only Vehicle and Drug A”). */
+/** Rows kept by a filter, as a new dataset. */
 export function filterDataset(ds: Dataset, column: string, values: string[]): Dataset {
   const c = byName(ds, column)
   if (!c) return ds

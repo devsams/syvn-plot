@@ -3,7 +3,6 @@ import { MessageProcessor } from "@a2ui/web_core/v0_9"
 import { A2uiSurface, type ReactCatalogComponent } from "@a2ui/react/v0_9"
 
 import { graphsCatalog } from "../a2ui/catalog"
-import type { ComponentOverride } from "../lib/a2uiValidate"
 import { CATALOG_ID } from "../lib/agent"
 import { analysisById } from "../lib/analysis-defs"
 import {
@@ -31,7 +30,7 @@ import { EditContext, GraphControlContext, type EditApi } from "./context"
 type Msg = Record<string, unknown>
 
 /** The component tree of the research-graph surface (ids are stable so patches update in place). */
-export function layoutComponents(chartCount: number, tableCount: number, overrides: ComponentOverride[] = []) {
+export function layoutComponents(chartCount: number, tableCount: number) {
   const ids = ["title", "headline", "controls"]
   const components: Record<string, unknown>[] = [
     { id: "title", component: "Text", variant: "h3", text: { path: "/title" } },
@@ -61,11 +60,6 @@ export function layoutComponents(chartCount: number, tableCount: number, overrid
     ids.push(`table_card_${i}`)
   }
   components.unshift({ id: "root", component: "Column", children: ids })
-  // AI display tweaks to existing components (validated: same id and type, no layout changes).
-  for (const o of overrides) {
-    const target = components.find((c) => c.id === o.id && c.component === o.component)
-    if (target) Object.assign(target, Object.fromEntries(Object.entries(o).filter(([k]) => !["id", "component", "children", "child"].includes(k))))
-  }
   return components
 }
 
@@ -74,10 +68,7 @@ type Props = {
   spec: GraphSpec
   onSpec: (next: GraphSpec, source: string) => void
   title: string
-  overrides: ComponentOverride[]
   showMessages: boolean
-  agentLog: Msg[]
-  onComponents?: (list: { id: string; component: string }[]) => void
   onComputed?: (c: { result: Result; charts: ChartSpec[]; figureText: FigureTextType } | null) => void
 }
 
@@ -86,7 +77,7 @@ type Props = {
  * Mount with key = dataset identity. After createSurface, every change goes out
  * as minimal updateComponents / updateDataModel patches — the view is never reset.
  */
-export function ResearchSurface({ ds, spec, onSpec, title, overrides, showMessages, agentLog, onComponents, onComputed }: Props) {
+export function ResearchSurface({ ds, spec, onSpec, title, showMessages, onComputed }: Props) {
   const processor = useMemo(() => new MessageProcessor<ReactCatalogComponent>([graphsCatalog]), [])
   const [surface, setSurface] = useState<ReturnType<typeof getSurface>>(null)
   const sent = useRef<{ components?: string; data: Record<string, string> }>({ data: {} })
@@ -114,12 +105,11 @@ export function ResearchSurface({ ds, spec, onSpec, title, overrides, showMessag
     if (!result) return
     const out: Msg[] = []
     if (!sent.current.components) out.push({ version: "v0.9", createSurface: { surfaceId: SURFACE_ID, catalogId: CATALOG_ID } })
-    const components = layoutComponents(charts.length, tables.length, overrides)
+    const components = layoutComponents(charts.length, tables.length)
     const cJson = JSON.stringify(components)
     if (cJson !== sent.current.components) {
       out.push({ version: "v0.9", updateComponents: { surfaceId: SURFACE_ID, components } })
       sent.current.components = cJson
-      onComponents?.(components.map((c) => ({ id: String(c.id), component: String(c.component) })))
     }
     const parts: Record<string, unknown> = {
       "/graphSpec": spec,
@@ -165,7 +155,7 @@ export function ResearchSurface({ ds, spec, onSpec, title, overrides, showMessag
   const patch = useCallback((path: string, value: unknown) => onSpec(normalizeSpec(setPath({ graphSpec: spec }, path, value).graphSpec, spec, ds), "control"), [onSpec, spec, ds])
   const controlApi = useMemo(() => ({ patch }), [patch])
 
-  const shownLog = showMessages ? [...log.current, ...agentLog.map((m) => ({ ...m, _from: "agent" }))].slice(-40) : []
+  const shownLog = showMessages ? log.current.slice(-40) : []
 
   return (
     <EditContext.Provider value={editApi}>

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react"
 import { DownloadMenu } from "../ChartCard"
 import type { ChartType, Filter } from "../lib/graphSpec"
 import type { ChartSpec } from "../lib/specs"
-import { useAiActions, useGraphControl } from "./context"
+import { useGraphControl } from "./context"
 
 const TYPE_LABEL: Record<string, string> = { auto: "Automatic", bar: "Bar + dots", scatter: "Scatter / dot plot", box: "Box & whiskers", violin: "Violin", line: "Line" }
 
@@ -166,9 +166,8 @@ export function ExportView({ chart }: { chart: ChartSpec | undefined }) {
   )
 }
 
-/** Figure legend + statistical methods, generated from the graph (free). With an AI key, "Polish" rewrites them. */
+/** Figure legend + statistical methods, generated from the graph. */
 export function FigureTextView({ legend, methods, edited }: { legend: string; methods: string; edited: boolean }) {
-  const ai = useAiActions()
   const control = useGraphControl()
   const [copied, setCopied] = useState<string | null>(null)
   const copy = (label: string, text: string) => {
@@ -183,7 +182,6 @@ export function FigureTextView({ legend, methods, edited }: { legend: string; me
         <span className="chart-title">Figure legend &amp; methods</span>
         <span className="chart-actions">
           {edited && <button type="button" onClick={() => control?.patch("/graphSpec/figureText", null)}>Back to generated text</button>}
-          {ai?.available && <button type="button" onClick={() => ai.run("polish")}>✨ Polish with AI</button>}
           <button type="button" onClick={() => copy("both", `${legend}\n\n${methods}`)}>{copied === "both" ? "Copied" : "Copy both"}</button>
         </span>
       </div>
@@ -199,7 +197,7 @@ export function FigureTextView({ legend, methods, edited }: { legend: string; me
         </div>
         <p>{methods}</p>
       </div>
-      <p className="dim small">{edited ? "AI-polished text you accepted — numbers were checked against the original. " : "Written automatically from the graph settings and the computed statistics. "}Check it against your study design before publishing.</p>
+      <p className="dim small">{edited ? "Edited text. " : "Written automatically from the graph settings and the computed statistics. "}Check it against your study design before publishing.</p>
     </div>
   )
 }

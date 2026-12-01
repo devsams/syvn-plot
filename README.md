@@ -2,7 +2,7 @@
 
 **Lab data in, publication-ready graphs and statistics out.**
 
-Drop in a CSV or Excel sheet from your experiment and Syvn Plot works out what kind of data it is. It draws the right graph and runs the right statistical test. It also writes the figure legend and methods paragraph for you. Everything runs in your browser, and your data never leaves your computer.
+Drop in a CSV or Excel sheet from your experiment and Syvn Plot works out what kind of data it is. It draws the right graph and runs the right statistical test. It also writes the figure legend and methods paragraph for you. Everything runs in your browser, and your data never leaves your computer. There's no account, no server and no AI involved.
 
 ![Syvn Plot home: “Show me compare groups from xenograft tumor volume. Build graph”](docs/screenshots/home.jpg)
 
@@ -16,9 +16,8 @@ Drop in a CSV or Excel sheet from your experiment and Syvn Plot works out what k
 - **Make it journal-ready.** Use colour-blind-safe and journal palettes and edit any text on the graph. Export vector PDF, SVG or high-resolution PNG at exact journal column widths.
 - **Copy a ready-written legend and methods paragraph.** It's generated from your actual results, ready to paste into a manuscript.
 - **Learn by example.** 42 realistic sample experiments cover every analysis, from a xenograft study to a sandwich ELISA, RT-qPCR or a thermal-shift assay.
-- **Optionally, ask an AI assistant** to restyle the graph in plain words or recommend a test. It can also clean up messy data or draft a results summary. It uses your own Gemini, OpenAI or Claude key and only runs when you click.
 
-![A finished graph page: summary tiles, analysis picker, and the AI assistant on the right](docs/screenshots/dashboard.jpg)
+![A finished graph page: summary tiles, the analysis picker and the graph controls](docs/screenshots/dashboard.jpg)
 
 ---
 
@@ -36,7 +35,7 @@ Drop in a CSV or Excel sheet from your experiment and Syvn Plot works out what k
 
 New here? Click the **compass** icon in the left rail for a guided tour. Press **⌘K** (or Ctrl+K, or /) to search for anything: a test (“Mann–Whitney”), a graph (“violin”), an assay (“IC50”) or a feature (“export PDF”).
 
-![Graphs with significance brackets, live controls, and the generated figure legend](docs/screenshots/graph.jpg)
+![Graphs with significance brackets and live controls](docs/screenshots/graph.jpg)
 
 ---
 
@@ -85,24 +84,7 @@ Every graph has its own toolbar:
 ## Your data stays private
 
 - **Files are read in your browser.** They are never uploaded to a server.
-- **Statistics and graphs are calculated in your browser** too. No AI is involved.
-- **The AI assistant is optional and off by default.** It only runs when you click an AI button. Even then it receives a *description* of your columns (names, types, ranges and a few example rows), never the whole file. The one exception is data cleanup: it asks your permission before sending a sample of rows.
-
----
-
-## The optional AI assistant
-
-Add your own API key (Google Gemini, OpenAI or Anthropic Claude) with the **key** icon in the left rail. The key is stored only in your browser and is never saved or logged by the server.
-
-| Action | What it does | Safety net |
-|---|---|---|
-| **Edit by asking** | “log scale, drop Vehicle, violin plot” | Every change is checked against your data before it's applied, and there's an **Undo** button |
-| **Which test should I use?** | Recommends an analysis and explains why, asking a question or two if your design is unclear | Nothing changes until you click **Apply recommendation** |
-| **Clean up my data** | Merges inconsistent group spellings, turns “12 mg” into numbers, drops summary rows, fills merged cells, reshapes wide ↔ long… | Asks before sending a sample, shows a preview first, and has **Undo** |
-| **Summarize results** | Writes a results paragraph | Every number is checked against the statistics Syvn Plot computed |
-| **Polish legend** | Rewrites the legend and methods for a journal | Numbers and group names are checked against the original |
-
-The AI never calculates statistics itself; it only works with numbers Syvn Plot has already computed. It uses each provider's low-cost model by default (`gemini-3.5-flash-lite`, `gpt-4.1-mini`, `claude-haiku-5-5`). A typical request costs a fraction of a cent.
+- **Statistics and graphs are calculated in your browser** too. Nothing is sent anywhere, and no AI is involved.
 
 ---
 
@@ -126,27 +108,25 @@ Then open the address it prints (usually http://localhost:5173).
 | `npm run preview` | Serve the built site locally |
 | `node scripts/make-samples.mjs` | Regenerate the sample experiment data |
 
-**Optional server-side AI key.** You can give visitors a few free AI requests a day without their own key. Copy `.env.example` to `.env.local` and set a provider key plus `FREE_DAILY_LIMIT`. It's off (0) by default. Never commit real keys; `.env` files are git-ignored.
+### Deploy
 
-> **Hosting note:** the graphs, statistics and exports are a static site and can be hosted anywhere. The AI routes (`/api/ai-status`, `/api/verify-key`, `/api/chat`) currently run inside the Vite dev server. On a static host like Vercel the AI assistant won't work until those routes are moved to serverless functions.
+`npm run build` produces a fully static site in `dist/`. Host it anywhere: Vercel, Netlify, GitHub Pages or any web server. On Vercel, import the repo and deploy; there's nothing to configure.
 
 ---
 
 ## For developers
 
-**Tech stack:** React 19, TypeScript and Vite 6, with [A2UI](https://github.com/google/A2UI) v0.9 for the graph surface. Charts are hand-written SVG and the statistics are hand-written TypeScript. Other pieces: PapaParse and SheetJS for parsing, jsPDF with svg2pdf.js for PDF export, driver.js for the tour, and `@anthropic-ai/sdk` plus the REST APIs for Gemini and OpenAI.
+**Tech stack:** React 19, TypeScript and Vite 6, with [A2UI](https://github.com/google/A2UI) v0.9 for the graph surface. Charts are hand-written SVG and the statistics are hand-written TypeScript. Other pieces: PapaParse and SheetJS for parsing, jsPDF with svg2pdf.js for PDF export, and driver.js for the tour.
 
 | Where | What |
 |---|---|
 | `src/lib/parse.ts` | Reads CSV/TSV/Excel and classifies each column (number, category, date, text); recognises plate-reader grids |
-| `src/lib/analysis-defs.ts` | The catalogue of analyses (column roles, options); shared by the UI and the AI prompts |
+| `src/lib/analysis-defs.ts` | The catalogue of analyses (column roles, options) |
 | `src/lib/analyses.ts`, `analyses-extra.ts`, `stats.ts` | Detection scoring, one runner per analysis, and the statistics |
 | `src/lib/figureText.ts` | Generates the figure legend and methods paragraph |
 | `src/charts/` | SVG chart renderers |
 | `src/research/`, `src/lib/graphSpec.ts` | The A2UI graph surface and its state |
-| `src/lib/a2uiValidate.ts` | Strict validation of every AI-proposed change |
 | `src/Hero.tsx` | The chip-sentence builder on the home page |
-| `server/` | AI routes, prompts and provider adapters |
 | `public/samples/`, `src/lib/samples.ts` | The 42 sample experiments |
 
-**How the graph is driven.** Each graph lives in one long-lived A2UI surface called `research-graph`. Its whole state is a single `graphSpec` object, covering the analysis, chart type, columns, scales, filters, labels, colours and annotations. The setup panel, the live controls, the editing tools and the AI assistant all work the same way: each sends a small patch to `graphSpec`, and only the changed parts re-render. AI replies are A2UI messages. Each one is validated before anything changes: allowed operations and paths, locked component types, and every column, filter value and scale checked against your file. Problems come back as plain-language messages, and nothing is applied. To see the raw message log, open **Columns & options → Show A2UI messages**.
+**How the graph is driven.** Each graph lives in one long-lived A2UI surface called `research-graph`. Its whole state is a single `graphSpec` object, covering the analysis, chart type, columns, scales, filters, labels, colours and annotations. The setup panel, the live controls and the editing tools all work the same way: each sends a small patch to `graphSpec`, and only the changed parts re-render. To see the raw message log, open **Columns & options → Show A2UI messages**.
