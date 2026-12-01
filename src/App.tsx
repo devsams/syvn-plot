@@ -3,7 +3,7 @@ import { injectBasicCatalogStyles } from "@a2ui/web_core/v0_9/basic_catalog"
 
 import { SearchBar } from "./SearchBar"
 import { Icon } from "./Icon"
-import { START_TOUR_EVENT, cleanupDriverDom, replayTour, runTour, shouldAutoStart } from "./tour"
+import { START_TOUR_EVENT, cleanupDriverDom, declineTour, replayTour, runTour, shouldOfferTour } from "./tour"
 import type { Driver } from "driver.js"
 import type { SearchEntry } from "./lib/searchIndex"
 import { ColumnCards, DataPreview } from "./DataSummary"
@@ -168,6 +168,7 @@ export default function App() {
   const scoreOf = (id: string) => detections.find((d) => d.id === id)?.score ?? 0
   const title = sample && dataset && sample.file === dataset.fileName ? `${sample.title} (${dataset.fileName})` : dataset ? (dataset.sheetName ? `${dataset.fileName} — ${dataset.sheetName}` : dataset.fileName) : ""
 
+  const [tourOffer, setTourOffer] = useState(shouldOfferTour)
   const loadSampleRef = useRef(loadSample)
   loadSampleRef.current = loadSample
   useEffect(() => {
@@ -183,10 +184,7 @@ export default function App() {
       })
     }
     window.addEventListener(START_TOUR_EVENT, start)
-    let raf = 0
-    if (shouldAutoStart()) raf = requestAnimationFrame(() => requestAnimationFrame(start))
     return () => {
-      cancelAnimationFrame(raf)
       window.removeEventListener(START_TOUR_EVENT, start)
       if (tour?.isActive()) tour.destroy()
       cleanupDriverDom()
@@ -487,6 +485,21 @@ export default function App() {
           </div>
         )}
       </div>
+
+      {tourOffer && (
+        <div className="welcome" role="dialog" aria-labelledby="welcome-title" aria-modal="false">
+          <span className="welcome-icon"><Icon name="compass" size={20} /></span>
+          <div className="welcome-body">
+            <strong id="welcome-title">New to Syvn Plot?</strong>
+            <span>Take a quick tour: turn a spreadsheet into a publication-ready figure in about a minute.</span>
+            <div className="welcome-actions">
+              <button type="button" className="welcome-go" autoFocus onClick={() => { setTourOffer(false); replayTour() }}>Show me around</button>
+              <button type="button" className="welcome-skip" onClick={() => { setTourOffer(false); declineTour() }}>Not now</button>
+            </div>
+            <small>You can take the tour anytime with the compass icon.</small>
+          </div>
+        </div>
+      )}
 
       {dragging && (
         <div className="drop-veil" aria-hidden>

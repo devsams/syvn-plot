@@ -9,6 +9,7 @@ import "driver.js/dist/driver.css"
 
 const DONE_KEY = "syvnplot.tour.completed"
 const AUTO_KEY = "syvnplot.tour.autoStarted"
+const DISMISS_KEY = "syvnplot.tour.declined"
 export const START_TOUR_EVENT = "syvnplot:start-tour"
 
 export type TourOptions = {
@@ -171,16 +172,25 @@ export function runTour(opts: TourOptions): Driver {
 
 let autoDecision: boolean | undefined
 
-/** Auto-start once per session until the tour has been finished (same rule as SyvnAI). Decided once per page load, so React StrictMode's double effect doesn't swallow it. */
-export function shouldAutoStart(): boolean {
+/** Ask new visitors once per session whether they want the tour, until they finish it or say "Not now". Decided once per page load, so React StrictMode's double effect doesn't swallow it. */
+export function shouldOfferTour(): boolean {
   if (autoDecision !== undefined) return autoDecision
   try {
-    autoDecision = !localStorage.getItem(DONE_KEY) && !localStorage.getItem("benchplot.tour.completed") /* old app name */ && !sessionStorage.getItem(AUTO_KEY)
+    autoDecision = !localStorage.getItem(DONE_KEY) && !localStorage.getItem(DISMISS_KEY) && !localStorage.getItem("benchplot.tour.completed") /* old app name */ && !sessionStorage.getItem(AUTO_KEY)
     if (autoDecision) sessionStorage.setItem(AUTO_KEY, "1")
   } catch {
     autoDecision = false
   }
   return autoDecision
+}
+
+/** "Not now": don't ask again on this browser (the compass button still replays the tour). */
+export function declineTour() {
+  try {
+    localStorage.setItem(DISMISS_KEY, new Date().toISOString())
+  } catch {
+    /* private window */
+  }
 }
 
 export const replayTour = () => window.dispatchEvent(new CustomEvent(START_TOUR_EVENT))
