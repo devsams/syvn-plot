@@ -29,7 +29,9 @@ export function ChartCard({ spec, index }: { spec: ChartSpec; index?: number }) 
   const drag = useRef<{ id: string; startX: number; startY: number; moved: boolean } | null>(null)
 
   const preset = presetById(presetId)
-  const size = fullscreen ? makeSize(preset.W, preset.H) : DEFAULT_SIZE
+  const narrow = useNarrowScreen()
+  // Phones: lay the chart out on a narrower canvas so its text isn't shrunk to ~6 px (exports use their own presets).
+  const size = fullscreen ? makeSize(preset.W, preset.H) : narrow ? PHONE_SIZE : DEFAULT_SIZE
 
   // Apply text edits and added labels after every render (React owns the chart; we only add/hide nodes).
   useLayoutEffect(() => {
@@ -420,4 +422,19 @@ export function DownloadMenu({ spec, initialPreset, onClose }: { spec: ChartSpec
       {err && <div className="problem">{err}</div>}
     </div>
   )
+}
+
+const PHONE_SIZE = makeSize(360, 300)
+
+/** True below 600 px wide; follows the window as it resizes or rotates. */
+function useNarrowScreen() {
+  const query = "(max-width: 600px)"
+  const [narrow, setNarrow] = useState(() => typeof window !== "undefined" && window.matchMedia(query).matches)
+  useEffect(() => {
+    const mq = window.matchMedia(query)
+    const on = () => setNarrow(mq.matches)
+    mq.addEventListener("change", on)
+    return () => mq.removeEventListener("change", on)
+  }, [])
+  return narrow
 }

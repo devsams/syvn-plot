@@ -549,7 +549,7 @@ export const EXTRA_RUN: Record<ExtraId, Runner> = {
       rows.push([b, p.n, n.n, p.mean, n.mean, zp, n.mean !== 0 ? p.mean / n.mean : null, n.sd > 0 ? (p.mean - n.mean) / n.sd : null, (100 * p.sd) / Math.abs(p.mean), (100 * n.sd) / Math.abs(n.mean), zp >= 0.5 ? "Excellent" : zp > 0 ? "Marginal" : "Fail"])
     }
     return {
-      headline: `${batches.length} batch${batches.length > 1 ? "es" : ""} · Z′ = 1 − 3(σ+ + σ−)/|µ+ − µ−| · ${z.filter((v) => v >= 0.5).length} ≥ 0.5`,
+      headline: `${batches.length} batch${batches.length > 1 ? "es" : ""} · ${z.filter((v) => v >= 0.5).length} of ${z.length} pass (Z′ ≥ 0.5) · Z′ = 1 − 3(σ+ + σ−)/|µ+ − µ−|`,
       charts: [
         { kind: "bars", title: "Z′-factor", valueLabel: "Z′", labels: batches, values: z.map((v) => (Number.isFinite(v) ? v : 0)), colors: z.map((v) => (v >= 0.5 ? "#2a9d6f" : v > 0 ? "#e39b22" : "#e0533d")), orientation: "vertical", mark: "bar", refLines: [{ value: 0.5, label: "0.5 (excellent)" }, { value: 0 }] },
         { kind: "column", title: "Control wells", yLabel: S!.name, style: "scatter", error: "sd", groups: batches.flatMap((b) => [{ name: batches.length > 1 ? `${b} ${params.positive}` : params.positive, values: vals(params.positive, b) }, { name: batches.length > 1 ? `${b} ${params.negative}` : params.negative, values: vals(params.negative, b) }]).slice(0, 24), test: null },

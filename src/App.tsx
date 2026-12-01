@@ -14,6 +14,7 @@ import { chartTypesFor, normalizeSpec, renameInSpec, specFromDetection, type Cha
 import type { ColumnStyle } from "./lib/specs"
 import { parseCsvText, readFile, type Dataset } from "./lib/parse"
 import { SAMPLE_EXPERIMENTS, type SampleExperiment } from "./lib/samples"
+import { plural } from "./lib/helpers"
 import { ResearchSurface } from "./research/ResearchSurface"
 
 injectBasicCatalogStyles()
@@ -53,6 +54,8 @@ export default function App() {
       const parsed = await readFile(f, sheet)
       if (parsed.columns.length === 0) throw new Error("That file has no readable columns. Check that it's a CSV or Excel sheet with a header row.")
       if (parsed.rowCount === 0) throw new Error("That file has column names but no data rows.")
+      if (!parsed.columns.some((c) => c.kind === "number" || c.kind === "category" || c.kind === "date"))
+        throw new Error(`Syvn Plot couldn't find a data table in “${f.name}”: it has no columns of numbers or groups. Use a CSV or Excel sheet with a header row and one column per measurement.`)
       setFile(f)
       setSample(null)
       newDataset(parsed, null)
@@ -318,7 +321,7 @@ export default function App() {
               <div className="hero-glow" aria-hidden />
               {mode === "data" && dataset && (
                 <div className="hero-file">
-                  <span className="hero-eyebrow"><Icon name="file" size={14} /> {dataset.fileName}{dataset.sheetName ? ` — ${dataset.sheetName}` : ""} · {dataset.rowCount} rows · {dataset.columns.length} columns</span>
+                  <span className="hero-eyebrow"><Icon name="file" size={14} /> {dataset.fileName}{dataset.sheetName ? ` — ${dataset.sheetName}` : ""} · {plural(dataset.rowCount, "row")} · {plural(dataset.columns.length, "column")}</span>
                   {sheetPicker}
                 </div>
               )}
@@ -381,7 +384,7 @@ export default function App() {
                   <div className="kpi">
                     <span className="kpi-icon tone-sky"><Icon name="rows" size={16} /></span>
                     <strong>{dataset.rowCount.toLocaleString()}</strong>
-                    <span>rows · {dataset.columns.length} columns</span>
+                    <span>{dataset.rowCount === 1 ? "row" : "rows"} · {plural(dataset.columns.length, "column")}</span>
                   </div>
                   <div className="kpi">
                     <span className="kpi-icon tone-violet"><Icon name="chart" size={16} /></span>

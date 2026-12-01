@@ -13,7 +13,7 @@ import { arrMin, arrMax } from "./minmax"
 export type FigureText = { legend: string; methods: string }
 
 const STARS = "*P < 0.05, **P < 0.01, ***P < 0.001, ****P < 0.0001; ns, not significant."
-const errName = (e: string) => (e === "sem" ? "SEM" : e === "ci" ? "95% confidence interval" : "SD")
+const errName = (e: string) => (e === "sem" ? "SEM" : e === "ci" ? "95% confidence interval" : e === "iqr" ? "interquartile range" : "SD")
 
 function nRange(c: ColumnChartSpec) {
   const ns = c.groups.map((g) => g.values.length).filter((n) => n > 0)
@@ -26,6 +26,7 @@ function nRange(c: ColumnChartSpec) {
 function styleSentence(c: ColumnChartSpec) {
   if (c.style === "box") return "Boxes show the median and interquartile range; whiskers show the minimum and maximum; dots are individual values."
   if (c.style === "violin") return "Violins show the distribution of values with the median (solid line) and quartiles (dashed lines); dots are individual values."
+  if (c.error === "iqr") return c.style === "scatter" ? "Dots are individual values; lines show the median and interquartile range." : "Bars show the median with the interquartile range; dots are individual values."
   if (c.style === "scatter") return `Dots are individual values; lines show the mean ± ${errName(c.error)}.`
   return `Bars show the mean ± ${errName(c.error)}; dots are individual values.`
 }
@@ -95,7 +96,10 @@ const METHODS: Record<string, (spec: GraphSpec, chart: ChartSpec | undefined) =>
   contingency: () => "Associations between categorical variables were tested with the chi-square test, and with Fisher's exact test for 2 × 2 tables.",
   parts: () => "Values are shown as percentages of the total.",
   histogram: (s) => `Values were binned into a frequency distribution (${s.params.bins === "log" ? "log-spaced bins" : "Freedman–Diaconis bin width"}); the dashed curve is a normal distribution with the same mean and SD.`,
-  correlation: () => "Correlations were assessed with Pearson's r (two-sided P) and Spearman's rank correlation; lines are least-squares linear regressions.",
+  correlation: (s) =>
+    (s.roles.values?.length ?? 0) > 2
+      ? `Pairwise correlations were assessed with ${s.params.method === "Spearman" ? "Spearman's rank correlation (ρ)" : "Pearson's r"}; two-sided P values were adjusted for multiple testing with the Holm method.`
+      : "Correlations were assessed with Pearson's r (two-sided P) and Spearman's rank correlation; lines are least-squares linear regressions.",
   bland_altman: () => "Agreement between methods was assessed by Bland–Altman analysis: bias (mean difference) and 95% limits of agreement (bias ± 1.96 SD).",
   qpcr: (s) => `Relative expression was calculated by the 2^−ΔΔCt method, normalizing each target to ${s.params.reference ?? "the reference gene"} and to the ${s.params.control ?? "control"} condition (Livak method, using the mean ΔCt of each group); error bars show the SD of replicate fold changes.`,
   plate: () => "Well values are shown as a plate heatmap; row and column means and the plate-wide coefficient of variation were calculated to check for positional effects.",

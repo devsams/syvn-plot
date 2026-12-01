@@ -283,6 +283,7 @@ button.big { font-size: 15px; padding: 10px 18px; border-radius: 10px; border: 0
 .search-type.t-sample { background: color-mix(in srgb, #e39b22 18%, transparent); color: #9a6410; }
 .search-empty { padding: 10px; font-size: 13px; }
 .notice { position: sticky; top: 8px; z-index: 900; margin: 10px 0 0; display: flex; justify-content: space-between; gap: 10px; align-items: center; padding: 9px 14px; border-radius: 10px; background: var(--accent); color: var(--on-accent); font-size: 13.5px; box-shadow: 0 6px 18px rgba(0,0,0,.15); }
+.icon-btn { border: 0; background: none; font-size: 16px; cursor: pointer; color: var(--muted); padding: 2px 6px; }
 .notice .icon-btn { color: var(--on-accent); }
 .analysis-bar { gap: 6px; }
 .analysis-bar .desc { margin: 0; }
@@ -334,7 +335,8 @@ body { background: var(--panel); }
 .crumb-file, .crumb-now { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .crumb-now { color: var(--text); }
 .topbar .search { width: min(340px, 45vw); }
-.stage > .notice { position: absolute; top: 60px; left: 50%; transform: translateX(-50%); width: min(640px, calc(100% - 32px)); margin: 0; z-index: 900; }
+/* toasts sit at the bottom so they never cover the page title */
+.stage > .notice { position: fixed; top: auto; bottom: 24px; left: 50%; transform: translateX(-50%); width: min(640px, calc(100% - 32px)); margin: 0; z-index: 1600; }
 
 /* home + data: a big sentence in the middle of the page */
 .home-scroll { flex: 1; min-height: 0; overflow: auto; position: relative; }
@@ -483,3 +485,5 @@ body { background: var(--panel); }
 .welcome-go { border: 0; background: var(--text); color: var(--panel); }
 .welcome-skip { border: 1px solid var(--line); background: var(--panel); color: var(--text); }
 @media (max-width: 900px) { .welcome { right: 16px; bottom: 16px; } }
+
+.sentence-hint { position: relative; margin: 10px 0 0; font-size: 13.5px; color: var(--tone-amber-ink); text-align: center; }

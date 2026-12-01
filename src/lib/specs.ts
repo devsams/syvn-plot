@@ -2,7 +2,8 @@
 import type { Comparison, TestResult } from "./stats"
 
 export type ColumnStyle = "bar" | "scatter" | "box" | "violin"
-export type ErrorKind = "sd" | "sem" | "ci"
+/** "iqr" = median with interquartile range (group graphs only). */
+export type ErrorKind = "sd" | "sem" | "ci" | "iqr"
 
 export type Group = { name: string; values: number[] }
 

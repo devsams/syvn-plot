@@ -4,6 +4,7 @@ import { analysisById, type AnalysisId } from "./lib/analysis-defs"
 import { levelsOf, type Detection } from "./lib/analyses"
 import type { Column, Dataset } from "./lib/parse"
 import { fmt, summarize } from "./lib/stats"
+import { plural } from "./lib/helpers"
 
 const KIND_LABEL: Record<string, string> = { number: "Number", category: "Groups", text: "Text / IDs", date: "Date" }
 
@@ -33,7 +34,7 @@ export function DataSummary({ dataset, detections, onGenerate, sheetPicker }: { 
       <div className="summary-head">
         <div>
           <h2>{dataset.fileName}{dataset.sheetName ? ` — ${dataset.sheetName}` : ""}</h2>
-          <span className="dim">{dataset.rowCount} rows · {dataset.columns.length} columns</span>
+          <span className="dim">{plural(dataset.rowCount, "row")} · {plural(dataset.columns.length, "column")}</span>
         </div>
         {sheetPicker}
       </div>
@@ -101,7 +102,7 @@ export function DataPreview({ dataset, onRename }: { dataset: Dataset; onRename:
   return (
     <details className="preview" open={renaming || undefined}>
       <summary>
-        Data preview · {dataset.rowCount} rows × {dataset.columns.length} columns ·{" "}
+        Data preview · {plural(dataset.rowCount, "row")} × {plural(dataset.columns.length, "column")} ·{" "}
         {dataset.columns.slice(0, 14).map((c) => (
           <span key={c.name} className={`tag tag-${c.kind}`}>
             {c.name}: {c.kind}

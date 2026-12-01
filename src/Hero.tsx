@@ -126,8 +126,10 @@ export function DataSentence({ dataset, detections, onBuild }: { dataset: Datase
     .filter((r) => !r.optional || (roles[r.key] ?? []).length)
     .sort((a, b) => (AXIS_ORDER[a.axis ?? ""] ?? 3) - (AXIS_ORDER[b.axis ?? ""] ?? 3))
     .slice(0, 3)
-  const missing = def.roles.some((r) => !r.optional && !(roles[r.key] ?? []).length)
+  const missingRoles = def.roles.filter((r) => !r.optional && !(roles[r.key] ?? []).length)
+  const missing = missingRoles.length > 0
   return (
+    <>
     <div className="sentence">
       <span className="word">Show me</span>
       <Chip
@@ -165,5 +167,11 @@ export function DataSentence({ dataset, detections, onBuild }: { dataset: Datase
       <span className="word">.</span>
       <BuildButton onClick={() => onBuild(id, roles)} disabled={missing} />
     </div>
+    {missing && (
+      <p className="sentence-hint" role="status">
+        To build {phraseFor(id)}, pick {missingRoles.map((r) => `a ${r.label.toLowerCase()} column`).join(" and ")}, or choose a different analysis.
+      </p>
+    )}
+    </>
   )
 }

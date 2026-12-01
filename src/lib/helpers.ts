@@ -46,13 +46,15 @@ export const isMonotonic = (c: Column) => {
 }
 export const isInteger = (c: Column) => numbersOf(c).every((v) => Number.isInteger(v) && v >= 0)
 export const names = (c: Column[]) => c.map((x) => x.name)
+/** "1 row", "3 rows". */
+export const plural = (n: number, word: string) => `${n.toLocaleString()} ${word}${n === 1 ? "" : "s"}`
 
 export function errHalf(values: number[], kind: ErrorKind) {
   const s = summarize(values)
   if (s.n < 2) return 0
-  return kind === "sem" ? s.sem : kind === "ci" ? s.ciHigh - s.mean : s.sd
+  return kind === "sem" ? s.sem : kind === "ci" ? s.ciHigh - s.mean : kind === "iqr" ? (s.q3 - s.q1) / 2 : s.sd
 }
-export const errLabel = (k: ErrorKind) => (k === "ci" ? "95% CI" : k.toUpperCase())
+export const errLabel = (k: ErrorKind) => (k === "ci" ? "95% CI" : k === "iqr" ? "IQR" : k.toUpperCase())
 
 /** Columns whose names differ only by a trailing replicate number become one series. */
 export function replicateSets(columns: Column[]) {
@@ -94,11 +96,15 @@ export const testsTable = (title: string, tests: (TestResult | null)[]): TableSp
   rows: tests.filter((t): t is TestResult => !!t).map((t) => [t.name, t.statistic, fmtP(t.p), t.summary]),
 })
 
-export const comparisonsTable = (title: string, groups: Group[], comps: Comparison[]): TableSpec => ({
-  title,
-  columns: ["Comparison", "Mean diff.", "Adjusted P", "Summary"],
-  rows: comps.map((c) => [`${groups[c.a].name} vs. ${groups[c.b].name}`, -c.diff, fmtP(c.p), c.summary]),
-})
+/** Rank-based procedures (Dunn's) compare mean ranks, so their table shows rank differences instead of mean differences. */
+export const comparisonsTable = (title: string, groups: Group[], comps: Comparison[]): TableSpec => {
+  const ranked = comps.length > 0 && comps.every((c) => c.rankDiff !== undefined)
+  return {
+    title,
+    columns: ["Comparison", ranked ? "Mean rank diff." : "Mean diff.", "Adjusted P", "Summary"],
+    rows: comps.map((c) => [`${groups[c.a].name} vs. ${groups[c.b].name}`, ranked ? -c.rankDiff! : -c.diff, fmtP(c.p), c.summary]),
+  }
+}
 
 /** Column graph + test + tables for a set of groups. */
 export type CompareOptions = { test?: string; posthoc?: string; control?: string }
@@ -136,6 +142,7 @@ export function compareGroups(title: string, yLabel: string, groups: Group[], op
 
   const checks = assumptionTable(`${title} — normality & outliers`, groups)
   out.tables.push(checks.table)
+  if (nonpar && opts.error !== "iqr" && (opts.style === "scatter" || opts.style === "bar")) out.headline += " · rank-based test: consider showing Median & IQR (Error bars menu) to match it"
   if (!nonpar && checks.nonNormal.length) out.headline += ` · ${checks.nonNormal.join(", ")} may not be normally distributed (Shapiro–Wilk P < 0.05) — consider the Mann–Whitney / Kruskal–Wallis option`
   if (checks.outliers.length) out.headline += ` · possible outlier${checks.outliers.length > 1 ? "s" : ""} (Grubbs): ${checks.outliers.join(", ")}`
 }

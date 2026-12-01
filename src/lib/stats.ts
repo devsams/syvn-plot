@@ -236,7 +236,8 @@ export function rmAnova(columns: number[][]): TestResult | null {
   return { name: "Repeated-measures one-way ANOVA", statistic: `F (${df1}, ${df2}) = ${fmt(F)}`, p, summary: stars(p) }
 }
 
-export type Comparison = { a: number; b: number; diff: number; p: number; summary: string }
+/** diff = mean(b) − mean(a); rankDiff (rank-based tests only) = mean rank(b) − mean rank(a). */
+export type Comparison = { a: number; b: number; diff: number; p: number; summary: string; rankDiff?: number }
 
 /** All pairwise comparisons using the pooled ANOVA SD, Holm–Šídák adjusted (Prism's default after ANOVA). */
 export function holmSidak(groups: number[][]): Comparison[] {

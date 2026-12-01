@@ -38,7 +38,7 @@ import {
 export { levelsOf, replicateSets, descriptiveTable } from "./helpers"
 export type { Roles, Params, RunOptions, Result } from "./helpers"
 import { EXTRA_DETECT, EXTRA_RUN } from "./analyses-extra"
-import { friedman, holmSidakAdjust, pairedComparisons, wilcoxonSignedRank } from "./tests"
+import { friedman, holmAdjust, holmSidakAdjust, pairedComparisons, wilcoxonSignedRank } from "./tests"
 import { arrMin, arrMax } from "./minmax"
 export type Detection = { id: AnalysisId; score: number; roles: Roles; params: Params }
 
@@ -784,7 +784,7 @@ const RUN: Record<AnalysisId, Runner> = {
     }
   },
 
-  correlation: (ds, roles) => {
+  correlation: (ds, roles, params) => {
     const Vs = roleAll(ds, roles, "values")
     need(Vs.length >= 2, "Pick at least two numeric columns.")
     const pairs = (a: Column, b: Column) => a.values.flatMap((v, i) => (typeof v === "number" && typeof b.values[i] === "number" ? [[v, b.values[i] as number] as const] : []))
@@ -801,13 +801,25 @@ const RUN: Record<AnalysisId, Runner> = {
         tables: [{ title: "Correlation", columns: ["Method", "r", "R²", "P value", "Summary", "N"], rows: [pr ? ["Pearson", pr.r, pr.r * pr.r, fmtP(pr.p), stars(pr.p), pr.n] : ["Pearson", null, null, null, null, pts.length], sp ? ["Spearman", sp.r, null, fmtP(sp.p), stars(sp.p), sp.n] : ["Spearman", null, null, null, null, pts.length]] }, ...(f ? [{ title: "Linear regression", columns: ["Slope", "Y-intercept", "R²"], rows: [[f.slope, f.intercept, f.r2]] }] : [])],
       }
     }
-    const mat = Vs.map((a) => Vs.map((b) => (a === b ? 1 : (() => { const p = pairs(a, b); return pearson(p.map((q) => q[0]), p.map((q) => q[1]))?.r ?? null })())))
-    const pRows: TableSpec["rows"] = []
-    Vs.forEach((a, i) => Vs.forEach((b, j) => { if (j > i) { const p = pairs(a, b); const r = pearson(p.map((q) => q[0]), p.map((q) => q[1])); pRows.push([`${a.name} vs ${b.name}`, r?.r ?? null, r ? fmtP(r.p) : null, r ? stars(r.p) : null, p.length]) } }))
+    // Matrix: Pearson or Spearman, with Holm-adjusted P values because many pairs are tested at once.
+    const useSpearman = params.method === "Spearman"
+    const corr = (a: Column, b: Column) => { const p = pairs(a, b); const xs = p.map((q) => q[0]); const ys = p.map((q) => q[1]); return { r: useSpearman ? spearman(xs, ys) : pearson(xs, ys), n: p.length } }
+    const coef = useSpearman ? "Spearman ρ" : "Pearson r"
+    const mat = Vs.map((a) => Vs.map((b) => (a === b ? 1 : corr(a, b).r?.r ?? null)))
+    const found: { label: string; r: number | null; p: number | null; n: number }[] = []
+    Vs.forEach((a, i) => Vs.forEach((b, j) => { if (j > i) { const c = corr(a, b); found.push({ label: `${a.name} vs ${b.name}`, r: c.r?.r ?? null, p: c.r?.p ?? null, n: c.n }) } }))
+    const tested = found.filter((f) => f.p !== null)
+    const adj = holmAdjust(tested.map((f) => f.p!))
+    const pRows: TableSpec["rows"] = found.map((f) => {
+      const k = tested.indexOf(f)
+      const a = k >= 0 ? adj[k] : null
+      return [f.label, f.r, f.p !== null ? fmtP(f.p) : null, a !== null ? fmtP(a) : null, a !== null ? stars(a) : null, f.n]
+    })
+    const sig = adj.filter((p) => p < 0.05).length
     return {
-      headline: `${Vs.length} variables · Pearson correlation matrix`,
-      charts: [{ kind: "heatmap", title: "Correlation matrix (Pearson r)", rows: names(Vs), cols: names(Vs), values: mat, scale: "diverging", domain: [-1, 1], legendLabel: "r", showValues: true }],
-      tables: [{ title: "Pairwise correlations", columns: ["Pair", "Pearson r", "P value", "Summary", "N"], rows: pRows }],
+      headline: `${Vs.length} variables · ${useSpearman ? "Spearman" : "Pearson"} correlation matrix · ${sig} of ${tested.length} pairs significant after Holm correction`,
+      charts: [{ kind: "heatmap", title: `Correlation matrix (${coef})`, rows: names(Vs), cols: names(Vs), values: mat, scale: "diverging", domain: [-1, 1], legendLabel: useSpearman ? "ρ" : "r", showValues: true }],
+      tables: [{ title: "Pairwise correlations", columns: ["Pair", coef, "P value", "Holm-adjusted P", "Summary", "N"], rows: pRows }],
     }
   },
 

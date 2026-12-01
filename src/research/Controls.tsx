@@ -28,6 +28,7 @@ export function ChartTypeView({ value, options, errorBars, showErrorBars }: { va
             <option value="sd">SD</option>
             <option value="sem">SEM</option>
             <option value="ci">95% CI</option>
+            {options.includes("box") && <option value="iqr">Median &amp; IQR</option>}
           </select>
         </label>
       )}

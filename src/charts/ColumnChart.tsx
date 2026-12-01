@@ -14,11 +14,14 @@ export const ColumnChart = forwardRef<SVGSVGElement, { spec: ColumnChartSpec }>(
   const stats = groups.map((g) => summarize(g.values))
   const errOf = (i: number) => {
     const s = stats[i]
+    if (spec.error === "iqr") return [s.q1, s.q3]
     if (spec.error === "sem") return [s.mean - s.sem, s.mean + s.sem]
     if (spec.error === "ci") return [s.ciLow, s.ciHigh]
     return [s.mean - s.sd, s.mean + s.sd]
   }
 
+  /** Bars and lines sit at the median when Median & IQR is chosen, otherwise at the mean. */
+  const centre = (s: { mean: number; median: number }) => (spec.error === "iqr" ? s.median : s.mean)
   const brackets = bracketsToDraw(spec)
   const all = groups.flatMap((g) => g.values)
   const lows = [...all, ...groups.map((_, i) => errOf(i)[0]).filter(Number.isFinite)]
@@ -71,7 +74,7 @@ export const ColumnChart = forwardRef<SVGSVGElement, { spec: ColumnChartSpec }>(
           <g key={g.name + i}>
             {hasData && spec.style === "bar" && (
               <>
-                <rect x={x - barW / 2} width={barW} y={Math.min(y(s.mean), baseline)} height={Math.abs(baseline - y(s.mean))} fill={c} fillOpacity={0.85} stroke={INK} strokeWidth={1.5} />
+                <rect x={x - barW / 2} width={barW} y={Math.min(y(centre(s)), baseline)} height={Math.abs(baseline - y(centre(s)))} fill={c} fillOpacity={0.85} stroke={INK} strokeWidth={1.5} />
                 {s.n > 1 && <ErrorBar x={x} y0={y(eLo)} y1={y(eHi)} w={barW * 0.35} />}
                 {dots}
               </>
@@ -79,7 +82,7 @@ export const ColumnChart = forwardRef<SVGSVGElement, { spec: ColumnChartSpec }>(
             {hasData && spec.style === "scatter" && (
               <>
                 {dots}
-                <line x1={x - barW * 0.45} x2={x + barW * 0.45} y1={y(s.mean)} y2={y(s.mean)} stroke={INK} strokeWidth={2.5} />
+                <line x1={x - barW * 0.45} x2={x + barW * 0.45} y1={y(centre(s))} y2={y(centre(s))} stroke={INK} strokeWidth={2.5} />
                 {s.n > 1 && <ErrorBar x={x} y0={y(eLo)} y1={y(eHi)} w={barW * 0.3} />}
               </>
             )}
@@ -123,7 +126,7 @@ export const ColumnChart = forwardRef<SVGSVGElement, { spec: ColumnChartSpec }>(
       <Note text={spec.test ? `${spec.test.name}: P ${spec.test.p < 0.0001 ? "" : "= "}${fmtP(spec.test.p)} (${spec.test.summary})` : undefined} />
       <Note
         align="start"
-        text={(spec.style === "box" ? "Box: median, IQR, min–max" : spec.style === "violin" ? "Violin: median & quartiles" : `Mean ± ${spec.error === "ci" ? "95% CI" : spec.error.toUpperCase()}`) + (groups.some((g) => g.values.length > MAX_DOTS) ? ` · dots: every nth value, max ${MAX_DOTS}/group` : "")}
+        text={(spec.style === "box" ? "Box: median, IQR, min–max" : spec.style === "violin" ? "Violin: median & quartiles" : (spec.error === "iqr" ? "Median & IQR" : `Mean ± ${spec.error === "ci" ? "95% CI" : spec.error.toUpperCase()}`)) + (groups.some((g) => g.values.length > MAX_DOTS) ? ` · dots: every nth value, max ${MAX_DOTS}/group` : "")}
       />
     </svg>
   )

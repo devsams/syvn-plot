@@ -290,7 +290,7 @@ export function gamesHowell(groups: number[][]): Comparison[] {
       const va = a.sd ** 2 / a.n
       const vb = b.sd ** 2 / b.n
       if (va + vb === 0) continue
-      const diff = b.mean - a.mean
+      const diff = mean(groups[j]) - mean(groups[i]) // same arithmetic as the other procedures, so tables round identically
       const q = Math.abs(diff) / Math.sqrt((va + vb) / 2)
       const dfij = (va + vb) ** 2 / (va ** 2 / (a.n - 1) + vb ** 2 / (b.n - 1))
       out.push(finish({ a: i, b: j, diff, p: 1 - ptukey(q, k, dfij) }))
@@ -343,9 +343,22 @@ export function dunn(groups: number[][]): Comparison[] {
     for (let j = i + 1; j < groups.length; j++) {
       if (!groups[i].length || !groups[j].length) continue
       const z = (meanRank[j] - meanRank[i]) / Math.sqrt(v * (1 / groups[i].length + 1 / groups[j].length))
-      raw.push({ a: i, b: j, diff: mean(groups[j]) - mean(groups[i]), p: 2 * (1 - normCdf(Math.abs(z))) })
+      raw.push({ a: i, b: j, diff: mean(groups[j]) - mean(groups[i]), rankDiff: meanRank[j] - meanRank[i], p: 2 * (1 - normCdf(Math.abs(z))) })
     }
   return raw.map((c) => finish({ ...c, p: c.p * raw.length }))
+}
+
+/** Holm (Bonferroni step-down) adjustment of raw P values (returned in the original order). */
+export function holmAdjust(ps: number[]): number[] {
+  const m = ps.length
+  const order = ps.map((p, i) => [p, i] as const).sort((x, y) => x[0] - y[0])
+  const out = new Array<number>(m)
+  let running = 0
+  order.forEach(([p, i], r) => {
+    running = Math.max(running, Math.min(1, p * (m - r)))
+    out[i] = running
+  })
+  return out
 }
 
 /** Holm–Šídák step-down adjustment of raw P values (returned in the original order). */
@@ -375,7 +388,7 @@ export function pairedComparisons(columns: number[][], nonpar: boolean): Compari
     const R = new Array(k).fill(0)
     for (let r = 0; r < n; r++) rankAll(columns.map((c) => c[r])).ranks.forEach((x, j) => (R[j] += x / n))
     const se = Math.sqrt((k * (k + 1)) / (6 * n))
-    return pairs.map(([i, j]) => finish({ a: i, b: j, diff: mean(columns[j]) - mean(columns[i]), p: 2 * (1 - normCdf(Math.abs((R[j] - R[i]) / se))) * pairs.length }))
+    return pairs.map(([i, j]) => finish({ a: i, b: j, diff: mean(columns[j]) - mean(columns[i]), rankDiff: R[j] - R[i], p: 2 * (1 - normCdf(Math.abs((R[j] - R[i]) / se))) * pairs.length }))
   }
   const raw = pairs.map(([i, j]) => {
     const d = columns[i].map((v, r) => columns[j][r] - v)

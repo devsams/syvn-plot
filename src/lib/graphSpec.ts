@@ -56,7 +56,7 @@ export const GraphSpecSchema = z.object({
   filters: z.array(FilterSchema),
   annotations: z.array(AnnotationSchema),
   palette: z.string().nullable(),
-  errorBars: z.enum(["sd", "sem", "ci"]),
+  errorBars: z.enum(["sd", "sem", "ci", "iqr"]),
   roles: z.record(z.array(z.string())),
   params: z.record(z.string()),
   chartEdits: z.record(ChartEditsSchema),
@@ -144,8 +144,24 @@ export function normalizeSpec(next: GraphSpec, prev: GraphSpec | null, ds: Datas
     s.roles = rolesFromAxes(s.analysis, s.roles, s)
   }
   if (s.analysis === "two_way") s.params = { ...s.params, chart: s.chartType === "violin" ? "split violin" : "grouped bars" }
+  // Median & IQR is only drawn by group graphs (bar/scatter/box/violin); other analyses fall back to SD.
+  if (s.errorBars === "iqr" && !analysisById(s.analysis)?.usesStyle) s.errorBars = "sd"
   s = { ...s, ...axesFromRoles(s.analysis, s.roles) }
+  // Text edits (titles, axis names, renamed labels, added text) belong to specific charts. When the analysis or the
+  // measured columns change, the charts change too, so drop those edits; keep colour choices.
+  if (prev && (s.analysis !== prev.analysis || axesChanged)) s = { ...s, title: null, xLabel: null, yLabel: null, annotations: [], chartEdits: clearTextEdits(s.chartEdits) }
   return s
+}
+
+function clearTextEdits(edits: GraphSpec["chartEdits"]): GraphSpec["chartEdits"] {
+  const out: GraphSpec["chartEdits"] = {}
+  for (const [key, e] of Object.entries(edits ?? {})) {
+    if (key.startsWith("t")) continue
+    const { theme, colors, colorScale } = e
+    const kept = Object.fromEntries(Object.entries({ theme, colors, colorScale }).filter(([, v]) => v !== undefined))
+    if (Object.keys(kept).length) out[key] = kept
+  }
+  return out
 }
 
 const diff = (a: Params, b: Params) => Object.fromEntries(Object.entries(a).filter(([k, v]) => b[k] !== v))
