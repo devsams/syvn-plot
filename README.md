@@ -2,6 +2,8 @@
 
 **Lab data in, publication-ready graphs and statistics out.**
 
+**▶ Try it now: [syvn-plot.vercel.app](https://syvn-plot.vercel.app)** · free, nothing to install or sign up for
+
 Drop in a CSV or Excel sheet from your experiment and Syvn Plot works out what kind of data it is. It draws the right graph and runs the right statistical test. It also writes the figure legend and methods paragraph for you. Everything runs in your browser, and your data never leaves your computer. There's no account, no server and no AI involved.
 
 ![Syvn Plot home: “Show me compare groups from xenograft tumor volume. Build graph”](docs/screenshots/home.jpg)
@@ -33,7 +35,7 @@ Drop in a CSV or Excel sheet from your experiment and Syvn Plot works out what k
    Everything updates instantly.
 4. **Export and write up.** Download the figure at journal or slide size and copy the generated legend and methods text.
 
-New here? Click the **compass** icon in the left rail for a guided tour. Press **⌘K** (or Ctrl+K, or /) to search for anything: a test (“Mann–Whitney”), a graph (“violin”), an assay (“IC50”) or a feature (“export PDF”).
+New here? On your first visit Syvn Plot offers a quick guided tour, and you can start it anytime with the **compass** icon in the left rail. Press **⌘K** (or Ctrl+K, or /) to search for anything: a test (“Mann–Whitney”), a graph (“violin”), an assay (“IC50”) or a feature (“export PDF”).
 
 ![Graphs with significance brackets and live controls](docs/screenshots/graph.jpg)
 
@@ -109,6 +111,8 @@ Then open the address it prints (usually http://localhost:5173).
 | `node scripts/make-samples.mjs` | Regenerate the sample experiment data |
 
 ### Deploy
+
+The live app at [syvn-plot.vercel.app](https://syvn-plot.vercel.app) is hosted on Vercel.
 
 `npm run build` produces a fully static site in `dist/`. Host it anywhere: Vercel, Netlify, GitHub Pages or any web server. On Vercel, import the repo and deploy; there's nothing to configure.
 
