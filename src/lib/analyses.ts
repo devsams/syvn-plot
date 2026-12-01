@@ -12,6 +12,7 @@ import {
   fit4PL,
   fitMichaelisMenten,
   fmt,
+  fCdfUpper,
   fmtP,
   fourPL,
   kaplanMeier,
@@ -31,13 +32,13 @@ import {
 
 import {
   RE, cols, byName, role, roleAll, str, levelsOf, isMonotonic, isInteger, names, errHalf, errLabel, replicateSets,
-  descriptiveTable, testsTable, compareGroups, assumptionTable, need, PALETTE_FOR, normalizeGroups,
+  descriptiveTable, testsTable, comparisonsTable, compareGroups, assumptionTable, need, PALETTE_FOR, normalizeGroups,
   type Roles, type Params, type RunOptions, type Result,
 } from "./helpers"
 export { levelsOf, replicateSets, descriptiveTable } from "./helpers"
 export type { Roles, Params, RunOptions, Result } from "./helpers"
 import { EXTRA_DETECT, EXTRA_RUN } from "./analyses-extra"
-import { friedman, wilcoxonSignedRank } from "./tests"
+import { friedman, holmSidakAdjust, pairedComparisons, wilcoxonSignedRank } from "./tests"
 import { arrMin, arrMax } from "./minmax"
 export type Detection = { id: AnalysisId; score: number; roles: Roles; params: Params }
 
@@ -298,13 +299,17 @@ const RUN: Record<AnalysisId, Runner> = {
     const nonpar = (params.test ?? "").startsWith("Wilcoxon")
     const test = vs.length === 2 ? (nonpar ? wilcoxonSignedRank(groups[0].values, groups[1].values) : pairedT(groups[0].values, groups[1].values)) : nonpar ? friedman(groups.map((g) => g.values)) : rmAnova(groups.map((g) => g.values))
     const out: Result = { headline: `${complete.length} subjects with complete data · ${vs.length} paired measurements`, charts: [], tables: [] }
-    out.charts.push({ kind: "column", title: "Before–after", yLabel: "Value", style: opts.style === "bar" ? "scatter" : opts.style, error: opts.error, groups, test, paired: true })
+    // Three or more conditions: which pairs differ (paired t + Holm–Šídák, or Dunn's after Friedman).
+    const comparisons = vs.length > 2 ? pairedComparisons(groups.map((g) => g.values), nonpar) : []
+    const method = comparisons.length ? (nonpar ? "Dunn's" : "Holm–Šídák") : undefined
+    out.charts.push({ kind: "column", title: "Before–after", yLabel: "Value", style: opts.style === "bar" ? "scatter" : opts.style, error: opts.error, groups, test, paired: true, comparisons, comparisonMethod: method })
     if (vs.length === 2) {
       const diffs = groups[0].values.map((v, i) => groups[1].values[i] - v)
       out.charts.push({ kind: "column", title: `Difference (${vs[1].name} − ${vs[0].name})`, yLabel: "Difference", style: "scatter", error: "ci", groups: [{ name: "Difference", values: diffs }], test: null })
     }
     out.tables.push(descriptiveTable("Descriptive statistics", groups))
     if (test) out.tables.push(testsTable("Test", [test]))
+    if (comparisons.length) out.tables.push(comparisonsTable(`${nonpar ? "Dunn's" : "Holm–Šídák (paired t)"} multiple comparisons`, groups, comparisons))
     if (vs.length === 2) {
       // For paired data the assumption that matters is normality of the differences.
       const checks = assumptionTable("Normality of differences & outliers", [{ name: `${vs[1].name} − ${vs[0].name}`, values: groups[0].values.map((v, i) => groups[1].values[i] - v) }])
@@ -345,6 +350,28 @@ const RUN: Record<AnalysisId, Runner> = {
         columns: ["Source of variation", "SS", "DF", "MS", "F", "P value", "Summary"],
         rows: anova.map((r) => [r.source.replace("Factor A", A!.name).replace("Factor B", B!.name).replace("Interaction", `${A!.name} × ${B!.name}`), r.ss, r.df, r.ms, Number.isFinite(r.F) ? r.F : null, Number.isFinite(r.p) ? fmtP(r.p) : null, Number.isFinite(r.p) ? stars(r.p) : null]),
       })
+    // Simple effects: within each level of the first factor, compare the levels of the second (pooled two-way error, Holm–Šídák).
+    const resid = anova?.find((r) => r.source === "Residual")
+    if (resid && resid.df > 0) {
+      const raw: { label: string; diff: number; p: number }[] = []
+      for (const a of la)
+        for (let i = 0; i < lb.length; i++)
+          for (let j = i + 1; j < lb.length; j++) {
+            const x = cell(a, lb[i])
+            const y = cell(a, lb[j])
+            if (!x.length || !y.length) continue
+            const diff = mean(x) - mean(y)
+            const se = Math.sqrt(resid.ms * (1 / x.length + 1 / y.length))
+            raw.push({ label: `${a}: ${lb[i]} vs. ${lb[j]}`, diff, p: se > 0 ? tTwoSidedP(diff / se, resid.df) : 1 })
+          }
+      const adj = holmSidakAdjust(raw.map((r) => r.p))
+      if (raw.length)
+        out.tables.push({
+          title: `Holm–Šídák multiple comparisons: ${B!.name} within each ${A!.name}`,
+          columns: ["Comparison", "Mean diff.", "Adjusted P", "Summary"],
+          rows: raw.map((r, k) => [r.label, r.diff, fmtP(adj[k]), stars(adj[k])]),
+        })
+    }
     out.tables.push(descriptiveTable("Cell means", la.flatMap((a) => lb.map((b) => ({ name: `${a} · ${b}`, values: cell(a, b) })))))
     return out
   },
@@ -371,6 +398,32 @@ const RUN: Record<AnalysisId, Runner> = {
       const df = (va + vb) ** 2 / (va ** 2 / (ns[0]! - 1) + vb ** 2 / (ns[1]! - 1))
       const p = tTwoSidedP(t, df)
       out.tables.push(testsTable("Test from summary data", [{ name: "Unpaired t test (Welch)", statistic: `t = ${fmt(t)}, df = ${fmt(df)}`, p, summary: stars(p) }]))
+    } else if (idx.length > 2 && errs.every((e) => e !== null) && ns.every((n) => n !== null && n > 1)) {
+      // One-way ANOVA and Holm–Šídák comparisons rebuilt from mean, SD (or SEM) and n.
+      const sd = errs.map((e, i) => (params.errorType === "sem" ? e! * Math.sqrt(ns[i]!) : e!))
+      const nn = ns.map((v) => v!)
+      const total = nn.reduce((a, b) => a + b, 0)
+      const k = idx.length
+      const grand = means.reduce((a, m, i) => a + m * nn[i], 0) / total
+      const ssb = means.reduce((a, m, i) => a + ns[i]! * (m - grand) ** 2, 0)
+      const ssw = sd.reduce((a, v, i) => a + (ns[i]! - 1) * v ** 2, 0)
+      const df1 = k - 1
+      const df2 = total - k
+      if (df2 > 0 && ssw > 0) {
+        const mse = ssw / df2
+        const F = ssb / df1 / mse
+        const p = fCdfUpper(F, df1, df2)
+        out.tables.push(testsTable("Test from summary data", [{ name: "One-way ANOVA", statistic: `F (${df1}, ${df2}) = ${fmt(F)}`, p, summary: stars(p) }]))
+        const raw: { label: string; diff: number; p: number }[] = []
+        for (let i = 0; i < k; i++)
+          for (let j = i + 1; j < k; j++) {
+            const diff = means[i] - means[j]
+            raw.push({ label: `${labels[i]} vs. ${labels[j]}`, diff, p: tTwoSidedP(diff / Math.sqrt(mse * (1 / ns[i]! + 1 / ns[j]!)), df2) })
+          }
+        const adj = holmSidakAdjust(raw.map((r) => r.p))
+        out.tables.push({ title: "Holm–Šídák multiple comparisons", columns: ["Comparison", "Mean diff.", "Adjusted P", "Summary"], rows: raw.map((r, m) => [r.label, r.diff, fmtP(adj[m]), stars(adj[m])]) })
+        out.headline += ` · one-way ANOVA ${fmtP(p).startsWith("<") ? `P ${fmtP(p)}` : `P = ${fmtP(p)}`}`
+      }
     }
     return out
   },
@@ -499,6 +552,7 @@ const RUN: Record<AnalysisId, Runner> = {
     const dropped = raw.filter((d) => d !== null && !alreadyLog && d <= 0).length
     const series: XYSeries[] = []
     const fitRows: TableSpec["rows"] = []
+    const poorFits: string[] = []
     sets.forEach((set, k) => {
       const byX = new Map<number, number[]>()
       set.rows.forEach((r) => byX.set(r.x, [...(byX.get(r.x) ?? []), ...r.vals]))
@@ -520,13 +574,16 @@ const RUN: Record<AnalysisId, Runner> = {
       const x0 = arrMin([...xs])
       const x1 = arrMax([...xs])
       series.push({ name: `${set.name} fit`, mode: "line", color: c, hideInLegend: true, points: Array.from({ length: 80 }, (_, i) => x0 + ((x1 - x0) * i) / 79).map((x) => ({ x: alreadyLog ? x : 10 ** x, y: fourPL(fit, x) })) })
-      fitRows.push([set.name, fit.bottom, fit.top, fit.logEC50, alreadyLog ? null : 10 ** fit.logEC50, fit.hill, fit.r2, fit.n])
+      // A 4PL always returns numbers; say so when they shouldn't be trusted (flat data, wrong columns, runaway slope).
+      const poor = !(fit.r2 >= 0.8) || Math.abs(fit.hill) > 10
+      if (poor) poorFits.push(`${set.name} (R² ${fmt(fit.r2, 2)})`)
+      fitRows.push([set.name, fit.bottom, fit.top, fit.logEC50, alreadyLog ? null : 10 ** fit.logEC50, fit.hill, fit.r2, fit.n, poor ? "Poor fit — don't report" : "Good"])
     })
     const descending = fitRows.length > 0 && (fitRows[0][5] as number) < 0
     return {
-      headline: `${sets.length} curve${sets.length > 1 ? "s" : ""} · 4-parameter logistic fit on log ${D!.name}${dropped ? ` · ${dropped} zero-dose rows not shown on the log axis` : ""}`,
+      headline: `${sets.length} curve${sets.length > 1 ? "s" : ""} · 4-parameter logistic fit on log ${D!.name}${dropped ? ` · ${dropped} zero-dose rows not shown on the log axis` : ""}${poorFits.length ? ` · poor fit: ${poorFits.join(", ")} — check that this analysis and these columns suit your data` : ""}`,
       charts: [{ kind: "xy", title: `Dose–response: ${sets.map((x) => x.name).join(" vs ")}`, xLabel: alreadyLog ? D!.name : `${D!.name} (log scale)`, yLabel: G ? Rs[0].name : sets.length === 1 ? sets[0].name : "Response", logX: !alreadyLog, series, note: `Mean ± ${errLabel(opts.error)} · 4PL fit` }],
-      tables: [{ title: "Four-parameter logistic fit", columns: ["Curve", "Bottom", "Top", "LogEC50", descending ? "IC50" : "EC50", "Hill slope", "R²", "N"], rows: fitRows }],
+      tables: [{ title: "Four-parameter logistic fit", columns: ["Curve", "Bottom", "Top", descending ? "LogIC50" : "LogEC50", descending ? "IC50" : "EC50", "Hill slope", "R²", "N", "Fit quality"], rows: fitRows }],
     }
   },
 
@@ -784,19 +841,27 @@ const RUN: Record<AnalysisId, Runner> = {
     const refMean = new Map(samples.map((s) => [s, mean(rows.filter((r) => r.t === ref && r.s === s).map((r) => r.ct))]))
     const dct = (r: { s: string; ct: number }) => r.ct - (refMean.get(r.s) ?? NaN)
     const ctrlMean = new Map(targets.map((t) => [t, mean(rows.filter((r) => r.t === t && r.s === ctrl).map(dct))]))
+    // Livak method: fold change = 2^-ΔΔCt of the mean ΔCt (so the control is exactly 1); per-replicate folds are only shown as dots and spread.
     const fold = (t: string, s: string) => rows.filter((r) => r.t === t && r.s === s).map((r) => 2 ** -(dct(r) - (ctrlMean.get(t) ?? NaN))).filter(Number.isFinite)
+    const ddct = (t: string, s: string) => {
+      const sub = rows.filter((r) => r.t === t && r.s === s)
+      return sub.length ? mean(sub.map(dct)) - (ctrlMean.get(t) ?? NaN) : NaN
+    }
+    const foldOfMean = (t: string, s: string) => (Number.isFinite(ddct(t, s)) ? 2 ** -ddct(t, s) : null)
     const table: TableSpec["rows"] = []
     targets.forEach((t) => samples.forEach((s) => {
       const sub = rows.filter((r) => r.t === t && r.s === s)
       if (!sub.length) return
       const d = mean(sub.map(dct))
-      const fc = fold(t, s)
-      table.push([t, s, sub.length, mean(sub.map((r) => r.ct)), d, d - (ctrlMean.get(t) ?? NaN), mean(fc), summarize(fc).sd])
+      const dd = d - (ctrlMean.get(t) ?? NaN)
+      const sd = sub.length > 1 ? summarize(sub.map(dct)).sd : NaN
+      const range = Number.isFinite(sd) && Number.isFinite(dd) ? `${fmt(2 ** -(dd + sd))} to ${fmt(2 ** -(dd - sd))}` : "–"
+      table.push([t, s, sub.length, mean(sub.map((r) => r.ct)), d, dd, 2 ** -dd, Number.isFinite(sd) ? sd : null, range])
     }))
     return {
       headline: `${targets.length} target gene${targets.length > 1 ? "s" : ""} · reference ${ref} · control ${ctrl} · fold change = 2^-ΔΔCt`,
-      charts: [{ kind: "grouped", title: "Relative expression (2^-ΔΔCt)", yLabel: "Fold change vs control", categories: targets, series: samples.map((s) => ({ name: s, values: targets.map((t) => (fold(t, s).length ? mean(fold(t, s)) : null)), err: targets.map((t) => summarize(fold(t, s)).sd || null), points: targets.map((t) => fold(t, s)) })), mode: "grouped", refLine: 1, note: "Mean ± SD of replicates" }],
-      tables: [{ title: "ΔΔCt calculation", columns: ["Target", "Sample", "N", "Mean Ct", "ΔCt", "ΔΔCt", "Fold change", "SD"], rows: table }],
+      charts: [{ kind: "grouped", title: "Relative expression (2^-ΔΔCt)", yLabel: "Fold change vs control", categories: targets, series: samples.map((s) => ({ name: s, values: targets.map((t) => foldOfMean(t, s)), err: targets.map((t) => summarize(fold(t, s)).sd || null), points: targets.map((t) => fold(t, s)) })), mode: "grouped", refLine: 1, note: "Bars: 2^-ΔΔCt · error: SD of replicate fold changes" }],
+      tables: [{ title: "ΔΔCt calculation", columns: ["Target", "Sample", "N", "Mean Ct", "ΔCt", "ΔΔCt", "Fold change (2^-ΔΔCt)", "SD of ΔCt", "Fold range (±SD)"], rows: table }],
     }
   },
 

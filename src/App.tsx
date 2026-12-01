@@ -155,6 +155,19 @@ export default function App() {
     }
     const current = spec?.analysis as AnalysisId | undefined
     const id = current && analyses.includes(current) ? current : [...analyses].sort((x, y) => scoreOf(y) - scoreOf(x))[0]
+    if (scoreOf(id) < 30 && id !== current) {
+      // The picked analysis doesn't fit this data: a fit would still return numbers, but they'd be meaningless.
+      const exp = SAMPLE_EXPERIMENTS.find((x) => analyses.includes(x.analysis))
+      const onSample = !!sample && sample.file === dataset.fileName
+      if (onSample && exp) {
+        await loadSample(exp, { params, chartType })
+        flash(`“${e.title}” doesn't fit the open sample, so here's the sample “${exp.title}”.`)
+        return scrollToGraph()
+      }
+      if (!window.confirm(`“${e.title}” doesn't match how ${dataset.fileName} is laid out, so the results may be meaningless.\n\nApply it anyway?`)) {
+        return flash(`Kept the current analysis.${exp ? ` To see “${e.title}” with suitable data, open the sample “${exp.title}”.` : ""}`)
+      }
+    }
     let next = spec ? (spec.analysis === id ? spec : normalizeSpec({ ...spec, analysis: id }, spec, dataset)) : specFromDetection(dataset, id)
     next = { ...next, params: { ...next.params, ...params } }
     if (chartType && chartTypesFor(id).includes(chartType)) next = normalizeSpec({ ...next, chartType }, next, dataset)

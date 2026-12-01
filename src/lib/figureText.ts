@@ -47,7 +47,7 @@ function filterSentence(spec: GraphSpec) {
 const num = (v: unknown) => (typeof v === "number" ? fmt(v) : String(v ?? "–"))
 /** Key fitted values worth stating in a curve's legend, read from the computed tables. */
 const EXTRAS: Record<string, (r: Result) => string> = {
-  dose_response: (r) => { const t = r.tables[0]; if (!t) return ""; const col = t.columns[4]; return `${col}: ${t.rows.map((row) => `${row[0]} ${num(row[4])}`).join("; ")}.` },
+  dose_response: (r) => { const t = r.tables[0]; if (!t) return ""; const col = t.columns[4]; return `${col}: ${t.rows.map((row) => `${row[0]} ${num(row[4])}${String(row[8] ?? "").startsWith("Poor") ? ` (poor fit, R² ${num(row[6])}; not reliable)` : ""}`).join("; ")}.` },
   kinetics: (r) => { const row = r.tables[0]?.rows[0]; return row ? `Vmax = ${num(row[0])}, Km = ${num(row[1])} (R² = ${num(row[2])}).` : "" },
   survival: (r) => { const t = r.tables[0]; return t ? `Median survival: ${t.rows.map((row) => `${row[0]} ${num(row[4])}`).join("; ")}.` : "" },
   pk: (r) => { const t = r.tables[0]; return t ? `t½: ${t.rows.map((row) => `${row[0]} ${num(row[5])}`).join("; ")}.` : "" },
@@ -82,10 +82,10 @@ const METHODS: Record<string, (spec: GraphSpec, chart: ChartSpec | undefined) =>
   one_factor: (s, c) => groupMethods(s, c),
   paired: (s) =>
     (s.params.test ?? "").startsWith("Wilcoxon")
-      ? "Measurements from the same subjects were compared with the Wilcoxon matched-pairs signed-rank test (two time points; exact P for n ≤ 30 without ties) or the Friedman test (three or more), using subjects with complete data."
-      : `Measurements from the same subjects were compared with a paired t test (two time points) or repeated-measures one-way ANOVA (three or more), using subjects with complete data; normality of the paired differences was checked with the Shapiro–Wilk test. Data are shown as individual values with ${errName(s.errorBars)}.`,
-  two_way: () => "Effects of the two factors and their interaction were tested by two-way ANOVA with type III sums of squares. Bars show cell means.",
-  summary_bars: (s) => `Summary data (mean, ${s.params.errorType === "sem" ? "SEM" : "SD"} and n) were plotted as reported; where two groups were present they were compared with Welch's t test computed from the summary statistics.`,
+      ? "Measurements from the same subjects were compared with the Wilcoxon matched-pairs signed-rank test (two time points; exact P for n ≤ 30 without ties) or the Friedman test followed by Dunn's multiple comparisons (three or more), using subjects with complete data."
+      : `Measurements from the same subjects were compared with a paired t test (two time points) or repeated-measures one-way ANOVA followed by paired t tests with Holm–Šídák correction (three or more), using subjects with complete data; normality of the paired differences was checked with the Shapiro–Wilk test. Data are shown as individual values with ${errName(s.errorBars)}.`,
+  two_way: () => "Effects of the two factors and their interaction were tested by two-way ANOVA with type III sums of squares, followed by Holm–Šídák multiple comparisons between levels of the second factor within each level of the first, using the pooled residual variance. Bars show cell means.",
+  summary_bars: (s) => `Summary data (mean, ${s.params.errorType === "sem" ? "SEM" : "SD"} and n) were plotted as reported; two groups were compared with Welch's t test and three or more by one-way ANOVA with Holm–Šídák multiple comparisons (pooled variance), all computed from the summary statistics.`,
   xy: (s) => `Replicate columns were averaged at each X value and shown as mean ± ${errName(s.errorBars)}.${s.params.normalize && s.params.normalize !== "none" ? ` Traces were normalized as ${s.params.normalize}.` : ""}${s.params.fit === "linear" ? " Lines are least-squares linear regressions." : s.params.fit === "initial rate" ? " Initial rates are least-squares slopes over the first 25% of X values." : ""}`,
   time_course: (s) => `Values were averaged per time point and group and shown as mean ± ${errName(s.errorBars)}.`,
   dose_response: () => "Dose–response curves were fitted with a four-parameter logistic model (bottom, top, log EC50/IC50, Hill slope) on log10-transformed dose by least squares.",
@@ -97,7 +97,7 @@ const METHODS: Record<string, (spec: GraphSpec, chart: ChartSpec | undefined) =>
   histogram: (s) => `Values were binned into a frequency distribution (${s.params.bins === "log" ? "log-spaced bins" : "Freedman–Diaconis bin width"}); the dashed curve is a normal distribution with the same mean and SD.`,
   correlation: () => "Correlations were assessed with Pearson's r (two-sided P) and Spearman's rank correlation; lines are least-squares linear regressions.",
   bland_altman: () => "Agreement between methods was assessed by Bland–Altman analysis: bias (mean difference) and 95% limits of agreement (bias ± 1.96 SD).",
-  qpcr: (s) => `Relative expression was calculated by the 2^−ΔΔCt method, normalizing each target to ${s.params.reference ?? "the reference gene"} and to the ${s.params.control ?? "control"} condition; bars show mean ± SD of replicates.`,
+  qpcr: (s) => `Relative expression was calculated by the 2^−ΔΔCt method, normalizing each target to ${s.params.reference ?? "the reference gene"} and to the ${s.params.control ?? "control"} condition (Livak method, using the mean ΔCt of each group); error bars show the SD of replicate fold changes.`,
   plate: () => "Well values are shown as a plate heatmap; row and column means and the plate-wide coefficient of variation were calculated to check for positional effects.",
   volcano: (s) => `Features were classed as up- or down-regulated when |log2 fold change| ≥ ${s.params.fcCutoff ?? "1"} and P < ${s.params.pCutoff ?? "0.05"}.`,
   ma_plot: (s) => `Log2 fold change was plotted against mean expression; features with P < ${s.params.pCutoff ?? "0.05"} are colored.`,
@@ -105,7 +105,7 @@ const METHODS: Record<string, (spec: GraphSpec, chart: ChartSpec | undefined) =>
   synergy: () => "Drug interaction was assessed with the Bliss independence model; positive Bliss excess (observed − expected inhibition) indicates synergy.",
   pca: (s) => `Principal component analysis was performed on ${s.params.orientation === "columns" ? "log2-transformed values with samples as observations" : "standardized (z-scored) variables"}; the score plot shows the first two components.`,
   scatter_groups: () => "Points are plotted at the given coordinates and colored by group; dense regions are shaded by point density.",
-  pk: () => "Pharmacokinetic parameters were derived by non-compartmental analysis: Cmax and Tmax from observed data, AUC by the linear trapezoidal rule, λz by log-linear regression of the last three points, t½ = ln2/λz and AUC0–∞ = AUC0–t + Clast/λz.",
+  pk: () => "Pharmacokinetic parameters were derived by non-compartmental analysis: Cmax and Tmax from observed data, AUC by the linear trapezoidal rule from dose time 0 (C = 0 at dosing), λz by log-linear regression of the last three points, t½ = ln2/λz and AUC0–∞ = AUC0–t + Clast/λz.",
   growth: () => "The maximum specific growth rate (µmax) was the steepest slope of ln(OD) over a sliding window; doubling time = ln2/µmax and lag time was estimated by the tangent method.",
   melt: () => "Melting temperatures (Tm) were taken as the midpoint of a sigmoidal (four-parameter logistic) fit to the main transition, or the peak of the first derivative.",
   amplification: (s) => `Fluorescence was baseline-corrected using cycles 3–15; Cq was the interpolated cycle at which each curve crossed a common threshold (${s.params.threshold ?? "10 SD of baseline"}).`,
@@ -146,6 +146,8 @@ export function figureText(spec: GraphSpec, result: Result, charts: ChartSpec[],
   const chart = charts[0]
   const methodsCore = (METHODS[spec.analysis]?.(spec, chart) ?? def?.description ?? "").trim()
   const filtered = spec.filters.length ? ` Analysis used ${rowsUsed} of ${rowsTotal} rows after the filters described in the legend were applied.` : ""
-  const methods = `Statistical analysis. ${methodsCore}${filtered} Two-sided P < 0.05 was considered significant. Analyses were performed in Syvn Plot.`.replace(/\s+/g, " ")
+  // Only state a significance threshold when a P value was actually computed.
+  const hasP = result.tables.some((t) => t.columns.some((c) => /P value|Adjusted P/.test(c))) || charts.some((c) => c.kind === "column" && (!!c.test || !!c.comparisons?.length))
+  const methods = `Statistical analysis. ${methodsCore}${filtered}${hasP ? " Two-sided P < 0.05 was considered significant." : ""} Analyses were performed in Syvn Plot.`.replace(/\s+/g, " ")
   return { legend: legendFor(chart, spec, result).replace(/\s+/g, " ").trim(), methods }
 }

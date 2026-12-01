@@ -172,7 +172,8 @@ export const EXTRA_RUN: Record<ExtraId, Runner> = {
       const pos = pts.filter((p) => p.y > 0)
       const cmax = arrMax([...pts.map((p) => p.y)])
       const tmax = pts.find((p) => p.y === cmax)?.x ?? null
-      const auc = trapezoid(pts)
+      // Extravascular dosing: the concentration is 0 at dose time, so AUC0–t starts at (0, 0) when sampling began later.
+      const auc = trapezoid(pts.length && pts[0].x > 0 ? [{ x: 0, y: 0 }, ...pts] : pts)
       const tail = pos.slice(-3)
       const fit = tail.length === 3 ? linearFit(tail.map((p) => p.x), tail.map((p) => Math.log(p.y))) : null
       const lz = fit && fit.slope < 0 ? -fit.slope : null
@@ -181,7 +182,7 @@ export const EXTRA_RUN: Record<ExtraId, Runner> = {
       return { name: c.name, mode: "line+points", color: PALETTE_FOR(k), points: pts }
     })
     return {
-      headline: `${Cs.length} profile${Cs.length > 1 ? "s" : ""} · non-compartmental analysis (linear trapezoid; λz from last 3 points)`,
+      headline: `${Cs.length} profile${Cs.length > 1 ? "s" : ""} · non-compartmental analysis (linear trapezoid from dose time 0; λz from last 3 points)`,
       charts: [xyChart({ title: "Concentration–time profile", xLabel: T!.name, yLabel: Cs.length === 1 ? Cs[0].name : "Concentration", logY: true, series })],
       tables: [{ title: "PK parameters", columns: ["Profile", "Cmax", "Tmax", "AUC0–t", "AUC0–∞", "t½", "λz", "R² (λz)"], rows }],
     }

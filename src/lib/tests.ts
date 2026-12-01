@@ -348,6 +348,44 @@ export function dunn(groups: number[][]): Comparison[] {
   return raw.map((c) => finish({ ...c, p: c.p * raw.length }))
 }
 
+/** Holm–Šídák step-down adjustment of raw P values (returned in the original order). */
+export function holmSidakAdjust(ps: number[]): number[] {
+  const m = ps.length
+  const order = ps.map((p, i) => [p, i] as const).sort((x, y) => x[0] - y[0])
+  const out = new Array<number>(m)
+  let running = 0
+  order.forEach(([p, i], r) => {
+    running = Math.max(running, Math.min(1, 1 - (1 - p) ** (m - r)))
+    out[i] = running
+  })
+  return out
+}
+
+/**
+ * Follow-up comparisons after repeated-measures ANOVA or Friedman (columns = conditions, rows = the same subjects).
+ * Parametric: paired t tests, Holm–Šídák adjusted. Non-parametric: Dunn's test on within-subject ranks, Bonferroni adjusted.
+ */
+export function pairedComparisons(columns: number[][], nonpar: boolean): Comparison[] {
+  const k = columns.length
+  const n = columns[0]?.length ?? 0
+  if (k < 3 || n < 2) return []
+  const pairs: [number, number][] = []
+  for (let i = 0; i < k; i++) for (let j = i + 1; j < k; j++) pairs.push([i, j])
+  if (nonpar) {
+    const R = new Array(k).fill(0)
+    for (let r = 0; r < n; r++) rankAll(columns.map((c) => c[r])).ranks.forEach((x, j) => (R[j] += x / n))
+    const se = Math.sqrt((k * (k + 1)) / (6 * n))
+    return pairs.map(([i, j]) => finish({ a: i, b: j, diff: mean(columns[j]) - mean(columns[i]), p: 2 * (1 - normCdf(Math.abs((R[j] - R[i]) / se))) * pairs.length }))
+  }
+  const raw = pairs.map(([i, j]) => {
+    const d = columns[i].map((v, r) => columns[j][r] - v)
+    const s = summarize(d)
+    return s.sd > 0 ? tTwoSidedP(s.mean / s.sem, n - 1) : 1
+  })
+  const adj = holmSidakAdjust(raw)
+  return pairs.map(([i, j], m) => finish({ a: i, b: j, diff: mean(columns[j]) - mean(columns[i]), p: adj[m] }))
+}
+
 // --- assumption checks ----------------------------------------------------------------------
 
 /** Shapiro–Wilk W and P (Royston 1995 approximation, n = 3…5000). */
